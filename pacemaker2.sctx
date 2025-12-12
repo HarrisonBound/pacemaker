@@ -1,0 +1,74 @@
+#resource "timing.h"
+#hostcode-c "#include \"timing.h\""
+
+@ClocksUseSD
+
+scchart pacemaker {
+	input bool AS, VS
+	output signal AP, VP
+
+	const int AVI_VALUE = `AVI_VALUE`
+	const int AEI_VALUE = `AEI_VALUE`
+	const int PVARP_VALUE = `PVARP_VALUE`
+	const int VRP_VALUE = `VRP_VALUE`
+	const int LRI_VALUE = `LRI_VALUE`
+	const int URI_VALUE = `URI_VALUE`
+	
+	input float deltaT
+	
+	clock elapsedTimeV, elapsedTimeA, debugClock
+	
+	signal awaitingV, awaitingA
+	signal eventV, eventA
+
+	region V {
+		initial state idle {
+		}
+		if elapsedTimeV >= (LRI_VALUE) && awaitingV go to pulse
+		if (elapsedTimeA >= (AVI_VALUE)) && (elapsedTimeV >= (URI_VALUE)) && awaitingV go to pulse
+		if (elapsedTimeV >= (VRP_VALUE)) && VS && awaitingV go to sensed
+
+		state pulse {
+			entry do VP; eventV
+			during do elapsedTimeV = 1*deltaT
+		}
+		go to idle
+		
+		state sensed {
+			entry do eventV
+			during do elapsedTimeV = 2*deltaT
+		}
+		go to idle
+	}
+
+	region A {
+		initial state idle {
+		}
+		if elapsedTimeV >= (AEI_VALUE) && awaitingA go to pulse
+		if (elapsedTimeV >= (PVARP_VALUE)) && AS && awaitingA go to sensed
+
+		state pulse {
+			entry do AP; eventA
+			during do elapsedTimeA = 1*deltaT
+		}
+		go to idle
+
+		state sensed {
+			entry do eventA
+			during do elapsedTimeA = 2*deltaT
+		}
+		go to idle
+	}
+	
+	region heart_status {
+		initial state V {
+			during do awaitingA
+		}
+		if eventA go to A
+		
+		state A {
+			during do awaitingV
+		}
+		if eventV go to V
+	}
+}
